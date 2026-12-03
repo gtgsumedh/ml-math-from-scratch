@@ -1,2 +1,7 @@
-# ml-math-from-scratch
-implementing Machine Learning math in pure numpy
+# ML Math from Scratch
+
+Pure-NumPy implementations of core Linear Algebra, Statistics, and Calculus concepts verified against `scikit-learn` / `scipy`.
+
+| Module | Topic | Script |
+| :--- | :--- | :--- |
+| Linear Algebra | Principal Component Analysis (PCA) | `01-linear-algebra/pca_from_scratch.py` |
