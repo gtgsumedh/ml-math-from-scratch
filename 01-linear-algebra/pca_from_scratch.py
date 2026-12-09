@@ -43,12 +43,20 @@ class PCAFromScratch:
     def transform(self, X: np.ndarray) -> np.ndarray:
         if self.components_ is None:
             raise RuntimeError("Call fit() before transform().")
+        if X.shape[1] != self.mean_.shape[0]:
+            raise ValueError(
+                f"Expected {self.mean_.shape[0]} features, got {X.shape[1]}"
+            )
         X_centered = X - self.mean_
         return X_centered @ self.components_.T
 
     def inverse_transform(self, Z: np.ndarray) -> np.ndarray:
         if self.components_ is None:
             raise RuntimeError("Call fit() before inverse_transform().")
+        if Z.shape[1] != self.components_.shape[0]:
+            raise ValueError(
+                f"Expected {self.components_.shape[0]} components, got {Z.shape[1]}"
+            )
         return Z @ self.components_ + self.mean_
 
 
@@ -80,7 +88,7 @@ if __name__ == "__main__":
     # Verify inverse_transform matches sklearn's reconstruction
     assert np.allclose(my_pca.inverse_transform(X_my), sk_pca.inverse_transform(X_sk))
 
-    print("Verification passed! Explained variance:", my_pca.explained_variance_ratio_)
+    print("Verification passed! Explained variance ratio:", my_pca.explained_variance_ratio_)
 
     # Plot 2D projection
     plt.scatter(X_my[:, 0], X_my[:, 1], c=y, cmap="viridis", edgecolor="k")

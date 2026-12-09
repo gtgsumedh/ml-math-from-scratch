@@ -3,9 +3,12 @@ Singular Value Decomposition (SVD) Image Compression from scratch using NumPy.
 
 A grayscale image of size (m x n) is a matrix A. SVD factors it into:
     A = U @ diag(S) @ Vt
+    
 Keeping only the top-k singular values gives the Best Rank-k Approximation,
 compressing storage from (m * n) numbers to k * (m + n + 1) numbers.
 """
+
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -17,9 +20,12 @@ class SVDImageCompressor:
         self.Vt_ = None
         self.shape_ = None
 
-    def _check_is_fitted(self) -> None:
+    def _check_k(self, k: int) -> None:
         if self.S_ is None:
             raise RuntimeError("Call fit() before using this method.")
+        max_rank = len(self.S_)
+        if not (1 <= k <= max_rank):
+            raise ValueError(f"k must be between 1 and {max_rank}, got {k}")
 
     def fit(self, image: np.ndarray):
         """Compute the compact SVD of a 2D grayscale image matrix."""
@@ -32,20 +38,26 @@ class SVDImageCompressor:
         self.U_, self.S_, self.Vt_ = np.linalg.svd(image, full_matrices=False)
         return self
 
-    def reconstruct(self, k: int, clip: bool = True) -> np.ndarray:
-        """Reconstruct the image using only the top-k singular values."""
-        self._check_is_fitted()
-        max_rank = len(self.S_)
-        if not (1 <= k <= max_rank):
-            raise ValueError(f"k must be between 1 and {max_rank}, got {k}")
+    def reconstruct(
+        self,
+        k: int,
+        clip: bool = True,
+        clip_range: Tuple[float, float] = (0.0, 255.0),
+    ) -> np.ndarray:   
+        """
+        Reconstruct the image using only the top-k singular values.
+        Defaults to clipping pixel intensities to [0, 255]; pass clip_range=(0.0, 1.0)
+        for normalized images or clip=False for raw matrix approximations.
+        """
+        self._check_k(k)
 
         # U[:, :k] has shape (m, k), S[:k] is (k,), Vt[:k, :] is (k, n)
         approx = (self.U_[:, :k] * self.S_[:k]) @ self.Vt_[:k, :]
-        return np.clip(approx, 0, 255) if clip else approx
+        return np.clip(approx, clip_range[0], clip_range[1]) if clip else approx
 
     def compression_ratio(self, k: int) -> float:
         """Ratio of original matrix elements to rank-k stored elements."""
-        self._check_is_fitted()
+        self._check_k(k)
         m, n = self.shape_
         original_elements = m * n
         compressed_elements = k * (m + n + 1)
@@ -53,7 +65,7 @@ class SVDImageCompressor:
 
     def energy_retained(self, k: int) -> float:
         """Fraction of total energy (squared Frobenius norm) kept by top-k."""
-        self._check_is_fitted()
+        self._check_k(k)
         total_energy = np.sum(self.S_ ** 2)
         return float(np.sum(self.S_[:k] ** 2) / total_energy)
 
@@ -67,7 +79,7 @@ if __name__ == "__main__":
     import matplotlib.pyplot as plt
     from sklearn.datasets import load_sample_image
 
-    def load_grayscale_image(path: str | None = None) -> np.ndarray:
+    def load_grayscale_image(path: Optional[str] = None) -> np.ndarray:
         """Load a local image as 2D grayscale float64, or fall back to sklearn's sample."""
         if path is not None:
             from PIL import Image
@@ -84,7 +96,7 @@ if __name__ == "__main__":
 
     # 1. Sanity check: full-rank reconstruction via reconstruct() must match original
     full_rank = len(compressor.S_)
-    full_recon = compressor.reconstruct(full_rank)
+    full_recon = compressor.reconstruct(full_rank, clip=False)
     assert np.allclose(img, full_recon), "Full-rank SVD reconstruction failed!"
 
     # 2. Stronger check: unclipped rank-k squared error equals sum of discarded singular values squared
@@ -120,9 +132,12 @@ if __name__ == "__main__":
     plt.tight_layout()
     plt.show()
 
-    # 4. Plot singular value decay & cumulative energy
+    # 4. Plot singular value decay & cumulative energy and RMSE vs. k
+    ks = np.arange(1, full_rank + 1)
     cumulative_energy = np.cumsum(compressor.S_ ** 2) / np.sum(compressor.S_ ** 2)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
+    rmses = [compressor.rmse(img, compressor.reconstruct(int(k))) for k in ks]
+
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16, 4))
 
     ax1.semilogy(compressor.S_)
     ax1.set_title("Singular Values (Log Scale)")
@@ -135,6 +150,12 @@ if __name__ == "__main__":
     ax2.set_xlabel("Number of Singular Values (k)")
     ax2.set_ylabel("Energy Retained (%)")
     ax2.grid(True, alpha=0.3)
+
+    ax3.plot(ks, rmses, color="tab:orange")
+    ax3.set_title("Reconstruction RMSE vs. Rank")
+    ax3.set_xlabel("Rank (k)")
+    ax3.set_ylabel("RMSE (0-255 scale)")
+    ax3.grid(True, alpha=0.3)
 
     plt.tight_layout()
     plt.show()
